@@ -39,6 +39,15 @@ on:
     - cron: "0 18 * * *"   # 02:00 Asia/Shanghai
     - cron: "0 22 * * *"   # 06:00 Asia/Shanghai (catch-up)
     - cron: "0 2 * * *"    # 10:00 Asia/Shanghai (catch-up)
+  # workflow_dispatch 422s on this account ("Actions has been disabled for this
+  # repository") while the workflow and repo Actions both show enabled, and
+  # GitHub's scheduler dropped the daily slot outright - so a push that touches
+  # .github/ci-trigger is the reliable run button, same trick as GhostSam's
+  # auto-build.yml.
+  push:
+    branches: [samsung]
+    paths:
+      - '.github/ci-trigger'
   workflow_dispatch:
 
 permissions:
