@@ -1,0 +1,1 @@
+run 2026-12-01T15:55Z: unfreeze the payload - dispatch 422s ("Actions has been disabled") and the schedule slots went silent; bumping this file runs auto-sync-build.
