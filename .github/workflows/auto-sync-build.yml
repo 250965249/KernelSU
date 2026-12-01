@@ -29,7 +29,16 @@ name: Auto Sync & Build KernelSU Samsung ksud
 # `workflow_dispatch --ref samsung` is unaffected by the default branch.
 on:
   schedule:
+    # Three daily slots: GitHub's scheduler has been dropping whole days for
+    # single-slot scheduled workflows on this account (this repo's 18:00 UTC
+    # slot produced no run at all from 2026-11-26 to 2026-12-01 while the
+    # workflow stayed "active", freezing latest-ksud and GhostSam's payloads;
+    # GhostSam's auto-build.yml documents the same drops). Extra slots make a
+    # dropped day recoverable: a run with behind=0 only rebuilds and
+    # refreshes built_at, so the redundancy is cheap.
     - cron: "0 18 * * *"   # 02:00 Asia/Shanghai
+    - cron: "0 22 * * *"   # 06:00 Asia/Shanghai (catch-up)
+    - cron: "0 2 * * *"    # 10:00 Asia/Shanghai (catch-up)
   workflow_dispatch:
 
 permissions:
