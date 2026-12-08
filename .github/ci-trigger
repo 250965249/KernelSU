@@ -1,1 +1,1 @@
-run 2026-12-08T02:15Z: unfreeze the payload - the schedule slots stayed silent for 12+ days; bumping this file runs auto-sync-build.
+run 2026-12-08T20:40Z: scheduled producer refresh via DSH timer; bumping this file runs auto-sync-build.
