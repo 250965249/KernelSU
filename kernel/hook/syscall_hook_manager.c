@@ -298,6 +298,7 @@ static void __exit rkp_setresuid_hook_exit(void)
 {
     if (!setresuid_kretprobe_registered)
         return;
+
     unregister_kretprobe(&setresuid_kretprobe);
     setresuid_kretprobe_registered = false;
     ksu_setuid_hook_exit();
@@ -526,10 +527,14 @@ void __init ksu_syscall_hook_manager_init(void)
     if (ksu_dispatcher_nr < 0) {
         pr_warn("hook_manager: dispatcher unavailable; syscall event hooks disabled\n");
 #if defined(CONFIG_KSU_RKP_NO_PATCH_TEXT) && defined(CONFIG_KRETPROBES) && defined(__aarch64__)
-        rkp_setresuid_hook_init();
-        ret = rkp_sucompat_hook_init();
-        if (ret)
-            pr_err("hook_manager: RKP sucompat hook init failed: %d\n", ret);
+        {
+            int ret;
+
+            rkp_setresuid_hook_init();
+            ret = rkp_sucompat_hook_init();
+            if (ret)
+                pr_err("hook_manager: RKP sucompat hook init failed: %d\n", ret);
+        }
 #endif
         return;
     }
