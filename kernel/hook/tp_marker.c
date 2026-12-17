@@ -117,9 +117,9 @@ void ksu_mark_running_process(void)
         // before boot completed, we shall mark init for marking zygote
         bool is_init = t->pid == 1;
         if (ksu_root_process || is_zygote_process || is_shell || is_init || ksu_is_allow_uid(uid)) {
-            ksu_set_task_tracepoint_flag(t);
+            ksu_mark_task(t, true);
         } else {
-            ksu_clear_task_tracepoint_flag(t);
+            ksu_mark_task(t, false);
         }
         ksu_put_cred(cred);
     }
