@@ -76,8 +76,18 @@ jobs:
         # no-patch macro is CONFIG_KSU_RKP_NO_PATCH_TEXT (there is no separate
         # CONFIG_KSU_SAMSUNG_RKP macro; the RKP fallback lives in
         # syscall_hook_manager.c), so this is a three-macro build, not four.
-        CONFIG_KSU=m CONFIG_KSU_SAMSUNG_KDP=y CONFIG_KSU_SAMSUNG_DEFEX=y CONFIG_KSU_RKP_NO_PATCH_TEXT=y CC=clang make $EXTRA_ARGS
-        
+        set +e
+        CONFIG_KSU=m CONFIG_KSU_SAMSUNG_KDP=y CONFIG_KSU_SAMSUNG_DEFEX=y CONFIG_KSU_RKP_NO_PATCH_TEXT=y CC=clang make $EXTRA_ARGS 2>/tmp/build.err >/tmp/build.out
+        st=$?
+        set -e
+        if [ "$st" -ne 0 ]; then
+          echo "::error::make exited $st for ${{ inputs.kmi }}"
+          sed -n '1,50p' /tmp/build.err | while IFS= read -r l; do
+            [ -n "$l" ] && echo "::error::${{ inputs.kmi }}: $l"
+          done
+          exit 1
+        fi
+
         echo "=== Build completed ==="
 
         # Create output directory in GitHub workspace
