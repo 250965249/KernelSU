@@ -1,1 +1,1 @@
-run 2026-12-17T04:40Z: scheduled producer refresh via DSH timer; bumping this file runs auto-sync-build.
+run 2026-12-17T06:00Z: rebuild after the tp_marker API fix - build-lkm was failing on stale ksu_set/clear_task_tracepoint_flag calls.
