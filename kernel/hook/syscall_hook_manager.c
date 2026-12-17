@@ -527,24 +527,13 @@ void __init ksu_syscall_hook_manager_init(void)
     if (ksu_dispatcher_nr < 0) {
         pr_warn("hook_manager: dispatcher unavailable; syscall event hooks disabled\n");
 #if defined(CONFIG_KSU_RKP_NO_PATCH_TEXT) && defined(CONFIG_KRETPROBES) && defined(__aarch64__)
-        {
-            int ret;
-
-            rkp_setresuid_hook_init();
-            ret = rkp_sucompat_hook_init();
-            if (ret)
-                pr_err("hook_manager: RKP sucompat hook init failed: %d\n", ret);
-        }
+        rkp_setresuid_hook_init();
+        rkp_sucompat_hook_init();
 #endif
         return;
     }
 
     syscall_hook_manager_initialized = true;
-
-#ifdef CONFIG_KRETPROBES
-    syscall_regfunc_rp = init_kretprobe("syscall_regfunc", syscall_regfunc_handler);
-    syscall_unregfunc_rp = init_kretprobe("syscall_unregfunc", syscall_unregfunc_handler);
-#endif
 
     // Register syscall hooks via dispatcher
     ksu_register_syscall_hook(__NR_setresuid, ksu_hook_setresuid);
@@ -578,11 +567,6 @@ void __exit ksu_syscall_hook_manager_exit(void)
     unregister_trace_sys_enter(ksu_sys_enter_handler, NULL);
     tracepoint_synchronize_unregister();
     pr_info("hook_manager: sys_enter tracepoint unregistered\n");
-#endif
-
-#ifdef CONFIG_KRETPROBES
-    destroy_kretprobe(&syscall_regfunc_rp);
-    destroy_kretprobe(&syscall_unregfunc_rp);
 #endif
 
     ksu_unregister_syscall_hook(__NR_setresuid);
