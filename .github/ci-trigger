@@ -1,1 +1,1 @@
-run 2026-12-17T06:00Z: rebuild after the tp_marker API fix - build-lkm was failing on stale ksu_set/clear_task_tracepoint_flag calls.
+run 2026-12-17T06:10Z: diagnostic rerun with build-error annotations enabled.
