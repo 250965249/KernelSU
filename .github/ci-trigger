@@ -1,1 +1,1 @@
-run 2026-12-17T06:20Z: rebuild after the RKP ret-declaration fix.
+run 2026-12-17T06:30Z: rebuild after dropping the legacy syscall_regfunc kretprobe calls.
