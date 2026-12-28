@@ -58,6 +58,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   BRANCH: samsung
   # Files the samsung delta owns. A conflict confined to these is
   # auto-resolved in our favour; anything else fails loudly.
@@ -86,6 +87,7 @@ jobs:
       upstream_commit: ${{ steps.merge.outputs.upstream_commit }}
       upstream_commit_full: ${{ steps.merge.outputs.upstream_commit_full }}
       upstream_version_name: ${{ steps.merge.outputs.upstream_version_name }}
+      dedupe: ${{ steps.merge.outputs.dedupe }}
     steps:
       - name: Assert branch
         run: |
@@ -215,16 +217,52 @@ jobs:
             echo "upstream_version_name=$upstream_version_name"
           } >> "$GITHUB_OUTPUT"
 
+          # --- skip redundant rebuilds of an unchanged source tree ------------
+          # Rebuilding all 8-16 KMI kernels + ksuinit + ksud on every ci-trigger
+          # or cron slot when nothing changed is what got GitHub to disable
+          # Actions on these forks ("scale of GitHub Actions usage").
+          # Keep the existing latest-ksud release untouched when dedupe=1 so
+          # sidecar commit/digest receipts still match the published binary.
+          # workflow_dispatch deliberately bypasses dedupe so an operator can
+          # always force a fresh build.
+          dedupe=0
+          if [ "$behind_after" = "0" ] && [ "$conflict" != "true" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            if rel_json=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/latest-ksud" 2>/dev/null); then
+              sidecar_url=$(jq -r 'first(.assets[]? | select(.name | endswith(".version")) | .url) // empty' <<<"$rel_json")
+              if [ -n "$sidecar_url" ]; then
+                sc=$(gh api -H "Accept: application/octet-stream" "$sidecar_url" 2>/dev/null || true)
+                last_commit=$(sed -n 's/^commit=//p' <<<"$sc" | sed -n '1p' | tr -d '\r')
+                sc_behind=$(sed -n 's/^behind_upstream=//p' <<<"$sc" | sed -n '1p' | tr -d '\r')
+                sc_sha=$(sed -n 's/^sha256=//p' <<<"$sc" | sed -n '1p' | tr -d '\r')
+                asset_digest=$(jq -r --arg s "$sc_sha" 'first(.assets[]? | select(.name | test("ksud-.*-aarch64$")) | select(.digest == ("sha256:" + $s)) | .digest) // empty' <<<"$rel_json")
+                if [ -n "$last_commit" ] && [ "$sc_behind" = "0" ] && [ -n "$asset_digest" ]; then
+                  if ! git cat-file -e "$last_commit^{commit}" 2>/dev/null; then
+                    git fetch origin "$last_commit" --depth=1 >/dev/null 2>&1 || true
+                  fi
+                  if git cat-file -e "$last_commit^{commit}" 2>/dev/null \
+                     && git diff --quiet "$last_commit" HEAD -- . ':!.github/ci-trigger'; then
+                    dedupe=1
+                    echo "::notice::source tree unchanged since latest-ksud build $last_commit - skipping LKM/ksud rebuild"
+                  fi
+                fi
+              fi
+            fi
+          fi
+          echo "dedupe=$dedupe" >> "$GITHUB_OUTPUT"
+
   build-lkm:
     needs: sync
+    if: ${{ needs.sync.outputs.dedupe != '1' }}
     uses: ./.github/workflows/build-lkm.yml
 
   build-ksuinit:
     needs: sync
+    if: ${{ needs.sync.outputs.dedupe != '1' }}
     uses: ./.github/workflows/ksuinit.yml
 
   build-ksud:
     needs: [build-lkm, build-ksuinit]
+    if: ${{ needs.sync.outputs.dedupe != '1' }}
     uses: ./.github/workflows/ksud.yml
     with:
       target: aarch64-linux-android
@@ -237,6 +275,7 @@ jobs:
 
   release:
     needs: [sync, build-ksud]
+    if: ${{ needs.sync.outputs.dedupe != '1' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
