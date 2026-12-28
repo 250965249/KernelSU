@@ -505,6 +505,7 @@ static int selinux_hide_init_setxattr()
 }
 #endif /* !CONFIG_KSU_RKP_NO_PATCH_TEXT */
 
+#ifndef CONFIG_KSU_RKP_NO_PATCH_TEXT
 // https://github.com/torvalds/linux/commit/749153636643aaa793f14e84e864fdaf5ed0620d
 // clang-format off
 #define ksu_level_datum_level(lev)                                                                                     \
@@ -673,6 +674,7 @@ static ssize_t my_sel_read_sidtab_hash_stats(struct file *filp, char __user *buf
 
     return length;
 }
+#endif /* !CONFIG_KSU_RKP_NO_PATCH_TEXT */
 
 static DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);
 static struct page *fake_status = NULL;
@@ -748,6 +750,7 @@ static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
     return 0;
 }
 
+#ifndef CONFIG_KSU_RKP_NO_PATCH_TEXT
 static int hook_selinux_write(write_op_fn *slot, write_op_fn *orig, write_op_fn fn)
 {
     if (*slot == fn)
@@ -761,6 +764,7 @@ static int hook_selinux_write(write_op_fn *slot, write_op_fn *orig, write_op_fn 
         WRITE_ONCE(*orig, NULL);
     return ret;
 }
+#endif /* !CONFIG_KSU_RKP_NO_PATCH_TEXT */
 
 #ifdef CONFIG_KSU_RKP_NO_PATCH_TEXT
 /*
@@ -963,7 +967,7 @@ static int ksu_selinux_hide_enable()
     ret = sel_hide_register_probe(&sel_hide_access_write_kprobe, orig_access_write);
     if (ret) {
         pr_err("selinux_hide: register access_write kprobe err: %d\n", ret);
-        goto unregister_context;
+        goto unregister_access;
     }
     ret = sel_hide_register_probe(&sel_hide_setprocattr_kprobe, selinux_setprocattr_hook.original);
     if (ret) {
@@ -982,8 +986,10 @@ unhook:
     ksu_selinux_hide_unhook();
     return -ENOSYS;
 #else
-    write_op_fn my = my_write_context;
-    orig_context_write = *context_write;
+    // Keep backup once hooks may run, including failed enable attempts
+    ksu_selinux_hide_keep_backup = true;
+    ret = hook_selinux_write(context_write, &orig_context_write, my_write_context);
+
     // Keep backup once hooks may run, including failed enable attempts
     ksu_selinux_hide_keep_backup = true;
     ret = hook_selinux_write(context_write, &orig_context_write, my_write_context);
@@ -992,9 +998,8 @@ unhook:
         goto unhook_no_patch;
     }
 
-    orig_access_write = *access_write;
-    my = my_write_access;
-    ret = ksu_patch_text(access_write, &my, sizeof(my), KSU_PATCH_TEXT_FLUSH_DCACHE);
+    ret = hook_selinux_write(access_write, &orig_access_write, my_write_access);
+
     if (ret) {
         pr_err("selinux_hide: init: patch_text access_write err: %d\n", ret);
         goto unhook_no_patch;
@@ -1069,17 +1074,19 @@ static void ksu_selinux_hide_unhook()
 #else
     int ret;
     ksu_lsm_unhook(&selinux_inode_setxattr_hook);
-    if (orig_context_write) {
-        ret = ksu_patch_text(context_write, &orig_context_write, sizeof(orig_context_write), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_context_write = NULL;
-        if (ret)
+    // Keep originals for callbacks already dispatched or left installed after a failed restore
+    if (context_write && *context_write == my_write_context) {
+        ret =
+            ksu_patch_text(context_write, &orig_context_write, sizeof(orig_context_write), KSU_PATCH_TEXT_FLUSH_DCACHE);
+        if (ret) {
             pr_err("selinux_hide: exit: patch_text context_write err: %d\n", ret);
+        }
     }
     if (access_write && *access_write == my_write_access) {
         ret = ksu_patch_text(access_write, &orig_access_write, sizeof(orig_access_write), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_access_write = NULL;
-        if (ret)
+        if (ret) {
             pr_err("selinux_hide: exit: patch_text access_write err: %d\n", ret);
+        }
     }
     if (sel_read_sidtab_hash_stats_slot && READ_ONCE(orig_sel_read_sidtab_hash_stats) &&
         *sel_read_sidtab_hash_stats_slot == my_sel_read_sidtab_hash_stats) {
@@ -1094,9 +1101,9 @@ static void ksu_selinux_hide_unhook()
     if (sel_open_handle_status_slot && *sel_open_handle_status_slot == my_sel_open_handle_status) {
         ret = ksu_patch_text(sel_open_handle_status_slot, &orig_sel_open_handle_status,
                              sizeof(orig_sel_open_handle_status), KSU_PATCH_TEXT_FLUSH_DCACHE);
-        orig_sel_open_handle_status = NULL;
-        if (ret)
+        if (ret) {
             pr_err("selinux_hide: exit: patch_text sel_open_handle_status err: %d\n", ret);
+        }
     }
     ksu_lsm_unhook(&selinux_setprocattr_hook);
 #endif
@@ -1166,10 +1173,15 @@ void ksu_selinux_hide_handle_post_fs_data()
 
 static void hook_selinux_status_open()
 {
+#ifdef CONFIG_KSU_RKP_NO_PATCH_TEXT
     int ret;
 
     if (orig_sel_open_handle_status)
         return;
+#else
+    if (sel_open_handle_status_slot && *sel_open_handle_status_slot == my_sel_open_handle_status)
+        return;
+#endif
     if (!sel_open_handle_status_slot) {
         struct file_operations *ops = find_kernel_symbol_exact("sel_handle_status_ops");
         if (!ops) {
@@ -1192,8 +1204,10 @@ static void hook_selinux_status_open()
     }
 #else
     sel_open_handle_status_fn new_fn = my_sel_open_handle_status;
-    orig_sel_open_handle_status = *sel_open_handle_status_slot;
-    ret = ksu_patch_text(sel_open_handle_status_slot, &new_fn, sizeof(new_fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
+    bool saved_orig = !READ_ONCE(orig_sel_open_handle_status);
+    if (saved_orig)
+        WRITE_ONCE(orig_sel_open_handle_status, *sel_open_handle_status_slot);
+    int ret = ksu_patch_text(sel_open_handle_status_slot, &new_fn, sizeof(new_fn), KSU_PATCH_TEXT_FLUSH_DCACHE);
     if (ret) {
         pr_err("selinux_hide: init: patch_text sel_open_handle_status err: %d\n", ret);
         sel_open_handle_status_slot = NULL;
