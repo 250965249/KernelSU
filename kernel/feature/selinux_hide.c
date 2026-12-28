@@ -1025,7 +1025,7 @@ unhook:
             pr_err("selinux_hide: init: patch_text sel_read_sidtab_hash_stats err: %d\n", ret);
             if (saved_orig)
                 WRITE_ONCE(orig_sel_read_sidtab_hash_stats, NULL);
-            goto unhook;
+            goto unhook_no_patch;
         }
     }
 
