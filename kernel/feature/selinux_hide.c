@@ -967,7 +967,7 @@ static int ksu_selinux_hide_enable()
     ret = sel_hide_register_probe(&sel_hide_access_write_kprobe, orig_access_write);
     if (ret) {
         pr_err("selinux_hide: register access_write kprobe err: %d\n", ret);
-        goto unregister_access;
+        goto unregister_context;
     }
     ret = sel_hide_register_probe(&sel_hide_setprocattr_kprobe, selinux_setprocattr_hook.original);
     if (ret) {
