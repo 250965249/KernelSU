@@ -1,1 +1,1 @@
-verify full build on non-trigger change at 2026-12-28T07:25:33Z
+run 2026-12-28T20:40Z: scheduled producer refresh via DSH timer; bumping this file runs auto-sync-build.
