@@ -234,8 +234,11 @@ jobs:
                 last_commit=$(sed -n 's/^commit=//p' <<<"$sc" | sed -n '1p' | tr -d '\r')
                 sc_behind=$(sed -n 's/^behind_upstream=//p' <<<"$sc" | sed -n '1p' | tr -d '\r')
                 sc_sha=$(sed -n 's/^sha256=//p' <<<"$sc" | sed -n '1p' | tr -d '\r')
+                last_upstream=$(sed -n 's/^upstream_commit=//p' <<<"$sc" | sed -n '1p' | tr -d '\r')
                 asset_digest=$(jq -r --arg s "$sc_sha" 'first(.assets[]? | select(.name | test("ksud-.*-aarch64$")) | select(.digest == ("sha256:" + $s)) | .digest) // empty' <<<"$rel_json")
-                if [ -n "$last_commit" ] && [ "$sc_behind" = "0" ] && [ -n "$asset_digest" ]; then
+                # Never skip if upstream HEAD moved (even if the merge produced the same
+                # file diff) or if the last published binary was behind upstream.
+                if [ -n "$last_commit" ] && [ "$sc_behind" = "0" ] && [ "$last_upstream" = "$upstream_commit" ] && [ -n "$asset_digest" ]; then
                   if ! git cat-file -e "$last_commit^{commit}" 2>/dev/null; then
                     git fetch origin "$last_commit" --depth=1 >/dev/null 2>&1 || true
                   fi
